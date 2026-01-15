@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Visualization script for Monte Carlo simulations.
-Generates publication-quality plots for pi estimation convergence
-and muon decay simulation results.
+plotting script for the MC simulations
+run this after running the C++ programs
 
-Author: Makar
+requires: matplotlib, pandas, numpy
+(pip install matplotlib pandas numpy)
 """
 
 import pandas as pd
@@ -13,150 +13,133 @@ import numpy as np
 import os
 import sys
 
-# Use a clean style
-plt.style.use('seaborn-v0_8-whitegrid')
+# tried a bunch of styles, this one looks decent
+# plt.style.use('ggplot')  # too colorful
+# plt.style.use('seaborn')  # deprecated apparently
+try:
+    plt.style.use('seaborn-v0_8-whitegrid')
+except:
+    plt.style.use('seaborn-whitegrid')  # older matplotlib
 
-def plot_pi_convergence():
-    """Plot the convergence of pi estimation with sample size."""
 
-    filepath = 'data/pi_convergence.csv'
-    if not os.path.exists(filepath):
-        print(f"Warning: {filepath} not found. Run pi_estimation first.")
+def plot_pi():
+    """pi estimation convergence plot"""
+
+    if not os.path.exists('data/pi_convergence.csv'):
+        print("pi_convergence.csv not found - run pi_estimation first")
         return False
 
-    df = pd.read_csv(filepath)
+    df = pd.read_csv('data/pi_convergence.csv')
 
-    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 5))
 
-    # Left plot: Pi estimate vs samples
-    ax1 = axes[0]
-    ax1.axhline(y=np.pi, color='red', linestyle='--', linewidth=1.5, label=r'True $\pi$')
-    ax1.plot(df['samples'], df['pi_estimate'], 'b-', alpha=0.7, linewidth=0.8, label='MC estimate')
+    # left: estimate vs N
+    ax1.axhline(y=np.pi, color='r', ls='--', lw=1.5, label=r'True $\pi$')
+    ax1.plot(df['samples'], df['pi_estimate'], 'b-', alpha=0.7, lw=0.8, label='MC estimate')
     ax1.set_xlabel('Number of samples')
     ax1.set_ylabel(r'Estimated $\pi$')
     ax1.set_title(r'Monte Carlo $\pi$ Estimation')
     ax1.set_xscale('log')
-    ax1.legend(loc='upper right')
+    ax1.legend()
     ax1.set_ylim([3.0, 3.3])
 
-    # Right plot: Error convergence (log-log)
-    ax2 = axes[1]
-    ax2.loglog(df['samples'], df['error'], 'b.', markersize=1, alpha=0.5, label='Actual error')
-    ax2.loglog(df['samples'], df['error_theoretical'], 'r-', linewidth=2,
-               label=r'Theoretical $\propto 1/\sqrt{N}$')
-    ax2.set_xlabel('Number of samples')
-    ax2.set_ylabel('Absolute error')
+    # right: error convergence (log-log)
+    ax2.loglog(df['samples'], df['error'], 'b.', ms=1, alpha=0.5, label='Actual error')
+    ax2.loglog(df['samples'], df['error_theoretical'], 'r-', lw=2,
+               label=r'$\propto 1/\sqrt{N}$')
+    ax2.set_xlabel('N')
+    ax2.set_ylabel('Error')
     ax2.set_title('Error Convergence')
-    ax2.legend(loc='upper right')
+    ax2.legend()
 
     plt.tight_layout()
-    plt.savefig('data/pi_convergence.png', dpi=150, bbox_inches='tight')
-    print("Saved: data/pi_convergence.png")
+    plt.savefig('data/pi_convergence.png', dpi=150)
+    print("saved: data/pi_convergence.png")
     plt.close()
-
     return True
 
 
-def plot_muon_decay():
-    """Plot muon decay simulation results."""
+def plot_muon():
+    """muon decay plots - 2x2 figure"""
 
-    hist_path = 'data/muon_decay_histogram.csv'
-    survival_path = 'data/muon_survival_curve.csv'
-
-    if not os.path.exists(hist_path) or not os.path.exists(survival_path):
-        print("Warning: Muon decay data files not found. Run muon_decay first.")
+    if not os.path.exists('data/muon_decay_histogram.csv'):
+        print("muon data not found - run muon_decay first")
         return False
 
-    hist_df = pd.read_csv(hist_path)
-    survival_df = pd.read_csv(survival_path)
+    hist = pd.read_csv('data/muon_decay_histogram.csv')
+    surv = pd.read_csv('data/muon_survival_curve.csv')
 
     fig, axes = plt.subplots(2, 2, figsize=(12, 10))
 
-    # Top left: Decay time histogram
-    ax1 = axes[0, 0]
-    width = hist_df['time_us'].iloc[1] - hist_df['time_us'].iloc[0]
-    ax1.bar(hist_df['time_us'], hist_df['count'], width=width*0.9, alpha=0.7,
-            label='Simulated', color='steelblue')
-    ax1.plot(hist_df['time_us'], hist_df['theoretical_count'], 'r-', linewidth=2,
-             label='Theoretical')
-    ax1.set_xlabel(r'Decay time ($\mu$s)')
-    ax1.set_ylabel('Count')
-    ax1.set_title('Muon Decay Time Distribution')
-    ax1.legend()
+    # histogram
+    ax = axes[0,0]
+    w = hist['time_us'].iloc[1] - hist['time_us'].iloc[0]
+    ax.bar(hist['time_us'], hist['count'], width=w*0.9, alpha=0.7, color='steelblue', label='Simulated')
+    ax.plot(hist['time_us'], hist['theoretical_count'], 'r-', lw=2, label='Theory')
+    ax.set_xlabel(r'Decay time ($\mu$s)')
+    ax.set_ylabel('Count')
+    ax.set_title('Decay Time Distribution')
+    ax.legend()
 
-    # Top right: Survival curve (semi-log)
-    ax2 = axes[0, 1]
-    ax2.semilogy(survival_df['time_us'], survival_df['n_surviving'], 'b.',
-                 markersize=2, alpha=0.6, label='Simulated')
-    ax2.semilogy(survival_df['time_us'], survival_df['n_theoretical'], 'r-',
-                 linewidth=2, label=r'$N_0 e^{-t/\tau}$')
-    ax2.set_xlabel(r'Time ($\mu$s)')
-    ax2.set_ylabel('Surviving muons')
-    ax2.set_title('Survival Curve (Exponential Decay)')
-    ax2.legend()
-    ax2.set_ylim([1e3, 1.5e6])
+    # survival curve (semilog)
+    ax = axes[0,1]
+    ax.semilogy(surv['time_us'], surv['n_surviving'], 'b.', ms=2, alpha=0.6, label='Simulated')
+    ax.semilogy(surv['time_us'], surv['n_theoretical'], 'r-', lw=2, label=r'$N_0 e^{-t/\tau}$')
+    ax.set_xlabel(r't ($\mu$s)')
+    ax.set_ylabel('N surviving')
+    ax.set_title('Survival Curve')
+    ax.legend()
+    ax.set_ylim([1e3, 1.5e6])
 
-    # Bottom left: Survival fraction comparison
-    ax3 = axes[1, 0]
-    ax3.plot(hist_df['time_us'], hist_df['survival_fraction'], 'bo',
-             markersize=3, alpha=0.6, label='Simulated')
-    ax3.plot(hist_df['time_us'], hist_df['theoretical_survival'], 'r-',
-             linewidth=2, label='Theoretical')
-    ax3.axhline(y=0.5, color='gray', linestyle=':', alpha=0.7)
-    ax3.axvline(x=2.2*np.log(2), color='gray', linestyle=':', alpha=0.7)
-    ax3.annotate(r'$t_{1/2}$', xy=(2.2*np.log(2), 0.5), xytext=(2.5, 0.55),
-                fontsize=10)
-    ax3.set_xlabel(r'Time ($\mu$s)')
-    ax3.set_ylabel('Survival fraction')
-    ax3.set_title('Fraction of Muons Remaining')
-    ax3.legend()
+    # survival fraction
+    ax = axes[1,0]
+    ax.plot(hist['time_us'], hist['survival_fraction'], 'bo', ms=3, alpha=0.6, label='Sim')
+    ax.plot(hist['time_us'], hist['theoretical_survival'], 'r-', lw=2, label='Theory')
+    ax.axhline(y=0.5, color='gray', ls=':', alpha=0.7)
+    ax.axvline(x=2.2*np.log(2), color='gray', ls=':', alpha=0.7)
+    ax.annotate(r'$t_{1/2}$', xy=(2.2*np.log(2), 0.5), xytext=(2.5, 0.55), fontsize=10)
+    ax.set_xlabel(r't ($\mu$s)')
+    ax.set_ylabel('Survival fraction')
+    ax.set_title('Fraction Remaining')
+    ax.legend()
 
-    # Bottom right: Residuals (MC - theory)
-    ax4 = axes[1, 1]
-    # Calculate residuals for histogram
-    residuals = (hist_df['count'] - hist_df['theoretical_count']) / np.sqrt(hist_df['theoretical_count'])
-    ax4.bar(hist_df['time_us'], residuals, width=width*0.9, alpha=0.7, color='steelblue')
-    ax4.axhline(y=0, color='red', linestyle='-', linewidth=1)
-    ax4.axhline(y=2, color='red', linestyle='--', linewidth=0.8, alpha=0.5)
-    ax4.axhline(y=-2, color='red', linestyle='--', linewidth=0.8, alpha=0.5)
-    ax4.set_xlabel(r'Decay time ($\mu$s)')
-    ax4.set_ylabel(r'Normalized residual ($\sigma$)')
-    ax4.set_title(r'Residuals: (Observed - Expected) / $\sqrt{Expected}$')
-    ax4.set_ylim([-5, 5])
+    # residuals
+    ax = axes[1,1]
+    # normalized residuals: (O-E)/sqrt(E)
+    # should be ~N(0,1) if model is correct
+    resid = (hist['count'] - hist['theoretical_count']) / np.sqrt(hist['theoretical_count'])
+    ax.bar(hist['time_us'], resid, width=w*0.9, alpha=0.7, color='steelblue')
+    ax.axhline(y=0, color='r', lw=1)
+    ax.axhline(y=2, color='r', ls='--', lw=0.8, alpha=0.5)
+    ax.axhline(y=-2, color='r', ls='--', lw=0.8, alpha=0.5)
+    ax.set_xlabel(r'Decay time ($\mu$s)')
+    ax.set_ylabel(r'Residual ($\sigma$)')
+    ax.set_title(r'Normalized Residuals')
+    ax.set_ylim([-5, 5])
 
     plt.tight_layout()
-    plt.savefig('data/muon_decay_analysis.png', dpi=150, bbox_inches='tight')
-    print("Saved: data/muon_decay_analysis.png")
+    plt.savefig('data/muon_decay_analysis.png', dpi=150)
+    print("saved: data/muon_decay_analysis.png")
     plt.close()
-
     return True
 
 
-def main():
-    print("Monte Carlo Simulation Visualization")
-    print("=" * 40)
-
-    # Change to project root if we're in scripts/
+if __name__ == '__main__':
+    # cd to project root if needed
     if os.path.basename(os.getcwd()) == 'scripts':
         os.chdir('..')
 
-    success = True
+    print("generating plots...")
+    print()
 
-    print("\nGenerating pi convergence plot...")
-    if not plot_pi_convergence():
-        success = False
+    ok = True
+    if not plot_pi():
+        ok = False
+    if not plot_muon():
+        ok = False
 
-    print("\nGenerating muon decay plots...")
-    if not plot_muon_decay():
-        success = False
-
-    if success:
-        print("\nAll plots generated successfully!")
+    if ok:
+        print("\ndone!")
     else:
-        print("\nSome plots could not be generated. Run the simulations first.")
-
-    return 0 if success else 1
-
-
-if __name__ == '__main__':
-    sys.exit(main())
+        print("\nsome plots failed - run the simulations first")
+        sys.exit(1)

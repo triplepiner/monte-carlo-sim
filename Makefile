@@ -1,24 +1,21 @@
-# Makefile for Monte Carlo Simulations
-#
-# Usage:
-#   make          - Build all simulations
-#   make run      - Build and run all simulations
-#   make plots    - Generate visualization plots
-#   make clean    - Remove compiled binaries
+# Makefile for MC simulations
+# usage: make, make run, make plots, make clean
 
 CXX = g++
-CXXFLAGS = -std=c++17 -O3 -Wall -Wextra
+CXXFLAGS = -std=c++17 -O3 -Wall
+
+# could add -march=native for more speed but then binary wont be portable
+# CXXFLAGS += -march=native
+
 SRCDIR = src
 BINDIR = bin
 DATADIR = data
 
-# Executables
-PI_EST = $(BINDIR)/pi_estimation
-MUON = $(BINDIR)/muon_decay
+TARGETS = $(BINDIR)/pi_estimation $(BINDIR)/muon_decay
 
-.PHONY: all run plots clean help
+.PHONY: all run plots clean
 
-all: $(PI_EST) $(MUON)
+all: $(TARGETS)
 
 $(BINDIR):
 	mkdir -p $(BINDIR)
@@ -26,36 +23,24 @@ $(BINDIR):
 $(DATADIR):
 	mkdir -p $(DATADIR)
 
-$(PI_EST): $(SRCDIR)/pi_estimation.cpp | $(BINDIR) $(DATADIR)
+$(BINDIR)/pi_estimation: $(SRCDIR)/pi_estimation.cpp | $(BINDIR) $(DATADIR)
 	$(CXX) $(CXXFLAGS) -o $@ $<
 
-$(MUON): $(SRCDIR)/muon_decay.cpp | $(BINDIR) $(DATADIR)
+$(BINDIR)/muon_decay: $(SRCDIR)/muon_decay.cpp | $(BINDIR) $(DATADIR)
 	$(CXX) $(CXXFLAGS) -o $@ $<
 
 run: all
-	@echo "Running Pi Estimation..."
-	@echo "========================"
-	@./$(PI_EST)
+	@echo "=== Pi Estimation ==="
+	@./$(BINDIR)/pi_estimation
 	@echo ""
-	@echo "Running Muon Decay Simulation..."
-	@echo "================================="
-	@./$(MUON)
+	@echo "=== Muon Decay ==="
+	@./$(BINDIR)/muon_decay
 
 plots: run
 	@echo ""
-	@echo "Generating plots..."
+	@echo "=== Generating plots ==="
 	@python3 scripts/visualize.py
 
 clean:
 	rm -rf $(BINDIR)
 	rm -f $(DATADIR)/*.csv $(DATADIR)/*.png
-
-help:
-	@echo "Monte Carlo Simulations"
-	@echo ""
-	@echo "Targets:"
-	@echo "  all     - Compile all simulations (default)"
-	@echo "  run     - Compile and run simulations"
-	@echo "  plots   - Run simulations and generate plots"
-	@echo "  clean   - Remove binaries and output files"
-	@echo "  help    - Show this help message"

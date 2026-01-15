@@ -1,26 +1,14 @@
 /*
- * Monte Carlo Muon Decay Simulation
+ * Muon Decay Monte Carlo
  *
- * Simulates the radioactive decay of muons using Monte Carlo methods.
- * Muons are fundamental particles (heavy electrons, basically) with a mean
- * lifetime of about 2.2 microseconds. They're produced in cosmic ray showers
- * and are super important in particle physics experiments.
+ * Simulates radioactive decay using exponential distribution.
+ * muon lifetime τ = 2.197 μs (PDG 2024), using 2.2 for simplicity
  *
- * Physics background:
- * - Muon mean lifetime: tau = 2.197 us (we use 2.2 us)
- * - Decay constant: lambda = 1/tau
- * - Half-life: t_1/2 = tau * ln(2) ~ 1.52 us
- * - Survival probability: N(t) = N0 * exp(-t/tau)
+ * the exponential distribution is "memoryless" - P(decay) doesnt depend
+ * on how long the particle has already existed. this is the key insight
+ * for why exp dist is the right choice here
  *
- * The exponential distribution naturally models radioactive decay because
- * decay is a memoryless process - the probability of decay doesn't depend
- * on how long the particle has existed.
- *
- * This kind of simulation is used in GEANT4 for modeling detector responses
- * and in Pythia for hadron decay chains.
- *
- * Author: Makar
- * For: CERN application portfolio
+ * same approach used in GEANT4 / Pythia for particle decays
  */
 
 #include <iostream>
@@ -32,176 +20,167 @@
 #include <algorithm>
 #include <numeric>
 
-// Physical constants
-constexpr double MUON_LIFETIME = 2.2;     // Mean lifetime in microseconds
-constexpr double DECAY_CONSTANT = 1.0 / MUON_LIFETIME;  // lambda = 1/tau
+// PDG value is 2.1969811 ± 0.0000022 μs
+// using 2.2 because easier to remember lol
+const double TAU = 2.2;         // mean lifetime [μs]
+const double LAMBDA = 1.0/TAU;  // decay rate
 
 int main() {
-    // Simulation parameters
-    constexpr int N_MUONS = 1'000'000;    // Number of muons to simulate
-    constexpr double T_MAX = 15.0;         // Maximum time to consider (us)
-    constexpr int N_BINS = 100;            // Number of histogram bins
-    constexpr double BIN_WIDTH = T_MAX / N_BINS;
+    // sim params
+    const int N = 1000000;       // number of muons (1M is plenty)
+    const double t_max = 15.0;   // [μs] ~7 lifetimes, covers 99.9% of decays
+    const int nbins = 100;
+    const double dt = t_max / nbins;
 
-    // Set up RNG
+    // RNG
     std::random_device rd;
-    std::mt19937_64 gen(rd());
+    std::mt19937_64 rng(rd());
+    std::exponential_distribution<> exp_dist(LAMBDA);
 
-    // Exponential distribution with rate parameter lambda
-    // This gives us decay times distributed as P(t) = lambda * exp(-lambda * t)
-    std::exponential_distribution<double> decay_dist(DECAY_CONSTANT);
+    std::vector<int> hist(nbins, 0);        // decay time histogram
+    std::vector<double> times;              // individual decay times
+    times.reserve(N);
 
-    // Histogram to bin decay times
-    std::vector<int> histogram(N_BINS, 0);
+    std::cout << "=== Muon Decay Simulation ===" << std::endl;
+    std::cout << "tau = " << TAU << " μs" << std::endl;
+    std::cout << "lambda = " << LAMBDA << " /μs" << std::endl;
+    std::cout << "t_1/2 = " << TAU * log(2) << " μs" << std::endl;
+    std::cout << "N = " << N << std::endl;
+    std::cout << std::endl;
 
-    // Store some individual decay times for the detailed output
-    std::vector<double> decay_times;
-    decay_times.reserve(N_MUONS);
+    // generate all decay times
+    for (int i = 0; i < N; i++) {
+        double t = exp_dist(rng);
+        times.push_back(t);
 
-    std::cout << "Muon Decay Monte Carlo Simulation\n";
-    std::cout << "==================================\n";
-    std::cout << "Muon lifetime (tau): " << MUON_LIFETIME << " us\n";
-    std::cout << "Decay constant (lambda): " << DECAY_CONSTANT << " /us\n";
-    std::cout << "Half-life: " << MUON_LIFETIME * std::log(2) << " us\n";
-    std::cout << "Simulating " << N_MUONS << " muons...\n\n";
-
-    // Generate decay times for all muons
-    for (int i = 0; i < N_MUONS; ++i) {
-        double t = decay_dist(gen);
-        decay_times.push_back(t);
-
-        // Bin the decay time
-        if (t < T_MAX) {
-            int bin = static_cast<int>(t / BIN_WIDTH);
-            if (bin < N_BINS) {
-                histogram[bin]++;
-            }
+        // bin it
+        if (t < t_max) {
+            int bin = (int)(t / dt);
+            if (bin < nbins) hist[bin]++;
         }
     }
 
-    // Calculate statistics
-    double mean_decay_time = std::accumulate(decay_times.begin(), decay_times.end(), 0.0) / N_MUONS;
+    // === compute statistics ===
 
-    double variance = 0.0;
-    for (double t : decay_times) {
-        variance += (t - mean_decay_time) * (t - mean_decay_time);
+    // mean
+    double sum = 0;
+    for (int i = 0; i < N; i++) sum += times[i];
+    double mean = sum / N;
+
+    // variance (using N-1 for unbiased estimator)
+    double var = 0;
+    for (int i = 0; i < N; i++) {
+        double diff = times[i] - mean;
+        var += diff * diff;
     }
-    variance /= (N_MUONS - 1);
-    double std_dev = std::sqrt(variance);
+    var /= (N - 1);
+    double sigma = sqrt(var);
 
-    // Sort for median calculation
-    std::vector<double> sorted_times = decay_times;
-    std::sort(sorted_times.begin(), sorted_times.end());
-    double median = sorted_times[N_MUONS / 2];
+    // median - need to sort first
+    // (making a copy bc dont want to mess up original order)
+    std::vector<double> sorted = times;
+    std::sort(sorted.begin(), sorted.end());
+    double median = sorted[N/2];  // close enough for large N
 
-    std::cout << "Statistics from simulation:\n";
-    std::cout << "  Mean decay time:   " << std::setprecision(4) << mean_decay_time << " us ";
-    std::cout << "(theory: " << MUON_LIFETIME << " us)\n";
-    std::cout << "  Std deviation:     " << std_dev << " us ";
-    std::cout << "(theory: " << MUON_LIFETIME << " us)\n";
-    std::cout << "  Median decay time: " << median << " us ";
-    std::cout << "(theory: " << MUON_LIFETIME * std::log(2) << " us)\n";
+    std::cout << "results:" << std::endl;
+    std::cout << "  mean   = " << std::fixed << std::setprecision(4) << mean;
+    std::cout << " μs (theory: " << TAU << ")" << std::endl;
+    std::cout << "  stddev = " << sigma;
+    std::cout << " μs (theory: " << TAU << ")" << std::endl;  // exp dist has σ=μ
+    std::cout << "  median = " << median;
+    std::cout << " μs (theory: " << TAU*log(2) << ")" << std::endl;
 
-    // Write histogram data to CSV
-    std::ofstream hist_file("data/muon_decay_histogram.csv");
-    if (!hist_file.is_open()) {
-        std::cerr << "Error: Could not open histogram output file.\n";
+    // === write histogram data ===
+
+    std::ofstream f1("data/muon_decay_histogram.csv");
+    if (!f1) {
+        std::cerr << "cant open histogram file" << std::endl;
         return 1;
     }
 
-    hist_file << "time_us,count,theoretical_count,survival_fraction,theoretical_survival\n";
+    f1 << "time_us,count,theoretical_count,survival_fraction,theoretical_survival" << std::endl;
 
-    // The theoretical count in each bin:
-    // We expect N0 * (exp(-t1/tau) - exp(-t2/tau)) muons to decay in [t1, t2]
-    // which equals N0 * exp(-t1/tau) * (1 - exp(-bin_width/tau))
+    for (int i = 0; i < nbins; i++) {
+        double t_mid = (i + 0.5) * dt;
+        double t_lo = i * dt;
 
-    for (int i = 0; i < N_BINS; ++i) {
-        double t_center = (i + 0.5) * BIN_WIDTH;
-        double t_low = i * BIN_WIDTH;
+        // expected counts in bin: N * P(t_lo < T < t_hi)
+        // = N * [exp(-t_lo/tau) - exp(-t_hi/tau)]
+        // = N * exp(-t_lo/tau) * [1 - exp(-dt/tau)]
+        double expected = N * exp(-t_lo/TAU) * (1 - exp(-dt/TAU));
 
-        // Theoretical number of decays in this bin
-        double theoretical = N_MUONS * std::exp(-t_low / MUON_LIFETIME)
-                           * (1 - std::exp(-BIN_WIDTH / MUON_LIFETIME));
-
-        // Cumulative survival: fraction of muons that haven't decayed by time t
-        // Count how many muons lived longer than t_center
-        int surviving = 0;
-        for (double t : decay_times) {
-            if (t > t_center) surviving++;
+        // survival fraction at t_mid
+        int alive = 0;
+        for (int j = 0; j < N; j++) {
+            if (times[j] > t_mid) alive++;
         }
-        double survival_fraction = static_cast<double>(surviving) / N_MUONS;
-        double theoretical_survival = std::exp(-t_center / MUON_LIFETIME);
+        double surv = (double)alive / N;
+        double surv_theory = exp(-t_mid / TAU);
 
-        hist_file << std::setprecision(6)
-                  << t_center << ","
-                  << histogram[i] << ","
-                  << theoretical << ","
-                  << survival_fraction << ","
-                  << theoretical_survival << "\n";
+        f1 << t_mid << "," << hist[i] << "," << expected << ",";
+        f1 << surv << "," << surv_theory << std::endl;
     }
+    f1.close();
 
-    hist_file.close();
+    // === survival curve N(t) ===
+    // this is a bit slow but whatever, its O(N*npoints)
 
-    // Write survival curve data (N(t) vs t)
-    std::ofstream survival_file("data/muon_survival_curve.csv");
-    if (!survival_file.is_open()) {
-        std::cerr << "Error: Could not open survival curve output file.\n";
+    std::ofstream f2("data/muon_survival_curve.csv");
+    if (!f2) {
+        std::cerr << "cant open survival file" << std::endl;
         return 1;
     }
 
-    survival_file << "time_us,n_surviving,n_theoretical,ratio\n";
+    f2 << "time_us,n_surviving,n_theoretical,ratio" << std::endl;
 
-    // Sample the survival curve at regular intervals
-    constexpr int N_POINTS = 200;
-    constexpr double DT = T_MAX / N_POINTS;
+    int npts = 200;
+    for (int i = 0; i <= npts; i++) {
+        double t = i * t_max / npts;
 
-    for (int i = 0; i <= N_POINTS; ++i) {
-        double t = i * DT;
-
-        // Count muons still "alive" at time t
-        int n_surviving = 0;
-        for (double decay_t : decay_times) {
-            if (decay_t > t) n_surviving++;
+        int surv = 0;
+        for (int j = 0; j < N; j++) {
+            if (times[j] > t) surv++;
         }
 
-        double n_theoretical = N_MUONS * std::exp(-t / MUON_LIFETIME);
+        double n_theory = N * exp(-t/TAU);
 
-        survival_file << std::setprecision(6)
-                      << t << ","
-                      << n_surviving << ","
-                      << n_theoretical << ","
-                      << (n_theoretical > 0 ? n_surviving / n_theoretical : 0) << "\n";
+        f2 << t << "," << surv << "," << n_theory << ",";
+        f2 << (n_theory > 0 ? surv/n_theory : 0) << std::endl;
     }
+    f2.close();
 
-    survival_file.close();
+    // === chi-squared test ===
+    // see: https://en.wikipedia.org/wiki/Pearson%27s_chi-squared_test
 
-    // Chi-squared test for goodness of fit
-    double chi_squared = 0.0;
-    int dof = 0;  // degrees of freedom
+    double chi2 = 0;
+    int ndof = 0;
+    for (int i = 0; i < nbins; i++) {
+        double t_lo = i * dt;
+        double expected = N * exp(-t_lo/TAU) * (1 - exp(-dt/TAU));
 
-    for (int i = 0; i < N_BINS; ++i) {
-        double t_low = i * BIN_WIDTH;
-        double expected = N_MUONS * std::exp(-t_low / MUON_LIFETIME)
-                        * (1 - std::exp(-BIN_WIDTH / MUON_LIFETIME));
+        // skip bins with low expected counts (standard practice)
+        // otherwise chi2 can blow up
+        if (expected < 5) continue;
 
-        // Only include bins with sufficient expected counts (standard practice)
-        if (expected >= 5) {
-            chi_squared += std::pow(histogram[i] - expected, 2) / expected;
-            dof++;
-        }
+        double diff = hist[i] - expected;
+        chi2 += (diff * diff) / expected;
+        ndof++;
     }
+    ndof--;  // lose 1 dof for normalization
 
-    dof -= 1;  // Subtract 1 for the normalization constraint
+    std::cout << std::endl;
+    std::cout << "chi-squared test:" << std::endl;
+    std::cout << "  chi2 = " << std::setprecision(1) << chi2 << std::endl;
+    std::cout << "  dof  = " << ndof << std::endl;
+    std::cout << "  chi2/dof = " << chi2/ndof << " (want ~1)" << std::endl;
 
-    std::cout << "\nGoodness of fit:\n";
-    std::cout << "  Chi-squared: " << std::setprecision(2) << chi_squared << "\n";
-    std::cout << "  Degrees of freedom: " << dof << "\n";
-    std::cout << "  Chi-squared/dof: " << chi_squared / dof << "\n";
-    std::cout << "  (should be close to 1.0 for a good fit)\n";
+    std::cout << std::endl;
+    std::cout << "output:" << std::endl;
+    std::cout << "  data/muon_decay_histogram.csv" << std::endl;
+    std::cout << "  data/muon_survival_curve.csv" << std::endl;
 
-    std::cout << "\nOutput files written:\n";
-    std::cout << "  data/muon_decay_histogram.csv\n";
-    std::cout << "  data/muon_survival_curve.csv\n";
+    // TODO: this is O(N^2) for survival curve, could sort times first
+    //       and use binary search but its fast enough for now
 
     return 0;
 }

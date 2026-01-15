@@ -1,0 +1,16 @@
+# compiled
+bin/
+*.o
+*.out
+
+# data (regenerate with make plots)
+data/*.csv
+data/*.png
+
+# macos
+.DS_Store
+
+# editor stuff
+*.swp
+*~
+.vscode/
